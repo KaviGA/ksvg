@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Galaxy Gun Mobile Game</title>
+<style>
+body { margin:0; overflow:hidden; background:black; }
+canvas { display:block; }
+
+#ui {
+    position:absolute;
+    color:white;
+    font-family:Arial;
+    padding:10px;
+}
+</style>
+</head>
+<body>
+
+<div id="ui">
+❤️ <span id="health">5</span>  
+🎯 <span id="score">0</span>  
+🪙 <span id="coins">0</span>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// PLAYER
+let player = {
+    x: canvas.width/2,
+    y: canvas.height-100,
+    health: 5
+};
+
+let score = 0;
+let coins = 0;
+
+// SYSTEMS
+let bullets = [];
+let enemies = [];
+let particles = [];
+let boss = null;
+let bossBullets = [];
+
+// 📱 TOUCH MOVE TARGET
+let targetX = player.x;
+
+// 🔫 GUN IMAGE
+const gunImg = new Image();
+gunImg.src =
+"data:image/svg+xml;charset=utf-8," +
+encodeURIComponent(`
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60">
+<rect x="20" y="10" width="20" height="40" fill="gray"/>
+<rect x="25" y="0" width="10" height="20" fill="darkgray"/>
+<rect x="15" y="40" width="30" height="15" fill="black"/>
+</svg>
+`);
+
+// 📱 TOUCH CONTROL (MOVE)
+canvas.addEventListener("touchstart", (e) => {
+    targetX = e.touches[0].clientX;
+
+    // SHOOT
+    bullets.push({ x: player.x + 20, y: player.y });
+});
+
+canvas.addEventListener("touchmove", (e) => {
+    targetX = e.touches[0].clientX;
+});
+
+// 🎯 SMOOTH MOVE FUNCTION
+function movePlayer(){
+    player.x += (targetX - player.x) * 0.18;
+    player.x = Math.max(0, Math.min(canvas.width - 60, player.x));
+}
+
+// ENEMIES SPAWN
+setInterval(() => {
+    enemies.push({
+        x: Math.random() * canvas.width,
+        y: -20,
+        hp: 2
+    });
+}, 900);
+
+// 💥 EXPLOSION
+function explosion(x,y){
+    for(let i=0;i<25;i++){
+        particles.push({
+            x,y,
+            dx:(Math.random()-0.5)*6,
+            dy:(Math.random()-0.5)*6,
+            life:30
+        });
+    }
+}
+
+// 👾 BOSS
+function spawnBoss(){
+    boss = {
+        x: canvas.width/2,
+        y: 120,
+        hp: 80
+    };
+}
+
+// LOOP
+function loop(){
+
+    ctx.fillStyle="black";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // PLAYER MOVE
+    movePlayer();
+
+    // DRAW GUN 🔫
+    ctx.drawImage(gunImg, player.x, player.y, 60, 60);
+
+    // BULLETS
+    ctx.fillStyle="yellow";
+    bullets.forEach((b,i)=>{
+        b.y -= 10;
+        ctx.fillRect(b.x, b.y, 4, 10);
+        if(b.y < 0) bullets.splice(i,1);
+    });
+
+    // ENEMIES
+    ctx.fillStyle="red";
+    enemies.forEach((e,ei)=>{
+        e.y += 2.5;
+
+        ctx.fillRect(e.x, e.y, 20, 20);
+
+        bullets.forEach((b,bi)=>{
+            let dx = e.x - b.x;
+            let dy = e.y - b.y;
+
+            if(Math.sqrt(dx*dx + dy*dy) < 20){
+                explosion(e.x,e.y);
+                enemies.splice(ei,1);
+                bullets.splice(bi,1);
+                score += 10;
+                coins += 1;
+            }
+        });
+
+        if(e.y > canvas.height){
+            enemies.splice(ei,1);
+            player.health--;
+        }
+    });
+
+    // 👾 BOSS SYSTEM
+    if(score > 150 && !boss) spawnBoss();
+
+    if(boss){
+
+        ctx.fillStyle="purple";
+        ctx.fillRect(boss.x, boss.y, 80, 80);
+
+        boss.x += Math.sin(Date.now()/500) * 3;
+
+        // boss bullets
+        if(Math.random() < 0.04){
+            bossBullets.push({
+                x: boss.x,
+                y: boss.y,
+                dy: 4
+            });
+        }
+
+        bossBullets.forEach((b,bi)=>{
+            b.y += b.dy;
+
+            ctx.fillStyle="pink";
+            ctx.fillRect(b.x, b.y, 5, 5);
+
+            let dx = b.x - player.x;
+            let dy = b.y - player.y;
+
+            if(Math.sqrt(dx*dx + dy*dy) < 20){
+                player.health--;
+                bossBullets.splice(bi,1);
+            }
+        });
+
+        // hit boss
+        bullets.forEach((b,bi)=>{
+            let dx = b.x - boss.x;
+            let dy = b.y - boss.y;
+
+            if(Math.sqrt(dx*dx + dy*dy) < 50){
+                boss.hp -= 2;
+                bullets.splice(bi,1);
+            }
+        });
+
+        if(boss.hp <= 0){
+            explosion(boss.x,boss.y);
+            score += 100;
+            coins += 20;
+            boss = null;
+        }
+    }
+
+    // PARTICLES 💥
+    particles.forEach((p,i)=>{
+        p.x += p.dx;
+        p.y += p.dy;
+        p.life--;
+
+        ctx.fillStyle="orange";
+        ctx.fillRect(p.x,p.y,3,3);
+
+        if(p.life <= 0) particles.splice(i,1);
+    });
+
+    // UI
+    document.getElementById("health").innerText = player.health;
+    document.getElementById("score").innerText = score;
+    document.getElementById("coins").innerText = coins;
+
+    // GAME OVER
+    if(player.health <= 0){
+        ctx.fillStyle="white";
+        ctx.font="40px Arial";
+        ctx.fillText("GAME OVER", canvas.width/2 - 120, canvas.height/2);
+        return;
+    }
+
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
